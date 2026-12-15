@@ -1,0 +1,77 @@
+========================================
+  YTPAVLOV — BEDAVA SURUM
+========================================
+
+  discord.gg/ytpavlov
+
+
+NASIL KULLANILIR
+----------------
+1. CS2'yi ac ve bir maca gir (ya da lobide bekle)
+2. ytpavlov_injector.exe dosyasini calistir
+3. Menu icin INSERT tusuna bas
+
+
+BU SURUMDE NE VAR
+-----------------
+  - Iskelet ESP (dusman oyuncularin kemik cizgileri)
+  - Bunnyhop + airstrafe
+  - Karambit | Doppler bicak (sabit)
+
+Bu kadar. Bedava surum bilerek kucuk tutuldu.
+
+
+BU SURUMDE OLMAYANLAR
+---------------------
+  Aimbot, chams, glow, skin secimi, atmosfer ayarlari,
+  config kaydetme, bomba/spectator panelleri...
+
+Bunlar ust surumlerde. Fiyatlar ve icerik icin Discord'a bak.
+
+
+KALDIRILAMAYAN SEYLER
+---------------------
+Bedava surumde su ucu kapatilamaz:
+  - Clantag (discord.gg/ytpavlov)
+  - Sag ust kosedeki watermark
+  - Her round basinda bir kez chat'e Discord adresi
+
+Bunlar bedava surumun bedeli. Rahatsiz ediyorsa ust surumlerde yok.
+
+
+ANTIVIRUS UYARISI
+-----------------
+Windows Defender bu dosyalari silebilir. Sebep: hile yazilimlarinin
+kullandigi tekniklerin ayni tarayici imzalarina takilmasi. Kullanmak
+istiyorsan klasoru Defender istisnalarina ekle:
+
+  Windows Guvenligi -> Virus ve tehdit korumasi ->
+  Ayarlari yonet -> Dislamalar -> Disleme ekle -> Klasor
+
+Bunu yapmak istemiyorsan kullanma. Zorunlu degil.
+
+
+UYARI / SORUMLULUK
+------------------
+- Bu yazilim VAC korumali sunucularda kullanildiginda HESABIN
+  BANLANABILIR. Riski tamamen sana aittir.
+- Yazilim "oldugu gibi" sunulur, hicbir garanti verilmez.
+- Olusabilecek hesap kaybi, ban ya da baska zararlardan
+  gelistirici sorumlu tutulamaz.
+- Kullanmakla bu sartlari kabul etmis sayilirsin.
+
+Guvenli deneme icin: kendi sunucunu ac
+  ("sv_cheats 1" gerekmez, offline bot maci yeterli)
+
+
+DAGITIM
+-------
+- Bu surumu serbestce paylasabilirsin, ucretsizdir.
+- Satmak, baska bir isimle dagitmak ya da icerigini
+  degistirip yaymak yasaktir.
+- Kaynak kod paylasilmamaktadir.
+
+
+========================================
+  discord.gg/ytpavlov
+========================================
