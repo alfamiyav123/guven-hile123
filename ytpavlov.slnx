@@ -1,0 +1,15 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Development" />
+    <BuildType Name="Ship" />
+    <BuildType Name="Free" />
+    <BuildType Name="Booster" />
+    <BuildType Name="Katil1" />
+    <BuildType Name="Katil2" />
+    <BuildType Name="Katil3" />
+    <BuildType Name="Katil4" />
+    <BuildType Name="Katil5" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="ytpavlov/ytpavlov.vcxproj" Id="d30ae6e8-620d-42e0-b3f4-804cafe20f44" />
+</Solution>

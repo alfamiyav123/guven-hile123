@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YTPAVLOV · canli radar</title>
+
+<!--
+  Demo sayfasi. Oyuna bagli degil -- oyuncu hareketi bu dosyanin icinde
+  uretiliyor, disaridan veri gelmiyor. Tek dosya, internet baglantisi bile
+  istemiyor: acan herkeste ayni sekilde calisir.
+
+  Gercek surumde bu sayfa /live uzerinden SSE dinliyor; buradaki tick()
+  fonksiyonu onun yerine geciyor.
+-->
+
+<style>
+  :root {
+    color-scheme: dark;
+    --bg:#0c0b11; --panel:#141220; --line:#241f33;
+    --ct:#6fa8e8; --t:#e8b25f; --dim:#8b869c; --ok:#8ed17a;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--bg); color:#e7e7ef; height:100vh;
+    font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+  header {
+    padding:10px 16px; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; gap:16px; flex-wrap:wrap;
+    background:linear-gradient(180deg,#15121f,#100e18);
+  }
+  .brand { font-weight:700; letter-spacing:.5px; }
+  .brand span { color:#a78bfa; }
+  .pill {
+    display:flex; align-items:center; gap:6px; padding:3px 10px;
+    border:1px solid var(--line); border-radius:20px; font-size:12px;
+  }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--ok);
+         box-shadow:0 0 8px var(--ok); animation:pulse 2s infinite; }
+  @keyframes pulse { 50% { opacity:.35; } }
+  .muted { color:var(--dim); }
+  main { flex:1; display:flex; min-height:0; }
+  #wrap { flex:1; position:relative; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; }
+  aside {
+    width:250px; border-left:1px solid var(--line); background:var(--panel);
+    overflow:auto; padding:10px; flex-shrink:0;
+  }
+  .side-title { font-size:11px; letter-spacing:1px; color:var(--dim);
+                margin:10px 4px 6px; }
+  .row {
+    display:flex; align-items:center; gap:8px; padding:5px 7px;
+    border-radius:5px; margin-bottom:2px; background:#191527;
+  }
+  .row.dead { opacity:.32; }
+  .row .nm { flex:1; overflow:hidden; text-overflow:ellipsis;
+             white-space:nowrap; font-size:13px; }
+  .row.ct .nm { color:var(--ct); } .row.t .nm { color:var(--t); }
+  .hp { font-size:12px; color:var(--dim); font-variant-numeric:tabular-nums;
+        min-width:26px; text-align:right; }
+  .bar { width:34px; height:3px; border-radius:2px; background:#2a2438; }
+  .bar i { display:block; height:100%; border-radius:2px; background:var(--ok); }
+  footer { padding:6px 16px; border-top:1px solid var(--line);
+           font-size:11px; color:var(--dim); display:flex; gap:16px; }
+  @media (max-width:700px) { aside { display:none; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">YT<span>PAVLOV</span></div>
+  <div class="pill"><span class="dot"></span> canli</div>
+  <div class="pill" id="mapName">de_dust2</div>
+  <div class="pill" id="score">2 : 1</div>
+  <div class="pill muted" id="alive">5v5</div>
+</header>
+
+<main>
+  <div id="wrap"><canvas id="c"></canvas></div>
+  <aside>
+    <div class="side-title">COUNTER-TERRORIST</div>
+    <div id="listCT"></div>
+    <div class="side-title">TERRORIST</div>
+    <div id="listT"></div>
+  </aside>
+</main>
+
+<footer>
+  <span id="tick">—</span>
+  <span id="round">round 4</span>
+  <span id="bomb"></span>
+</footer>
+
+<script>
+'use strict';
+
+// ---------------------------------------------------------------------------
+// Dust2, cizilerek. Radar goruntusu gomulu degil: bu dosya tek basina her
+// yerde acilsin diye disariya hicbir sey istemiyor. Koordinatlar 0..1000
+// araliginda, gercek harita oranlarina yakin.
+// ---------------------------------------------------------------------------
+const AREAS = [
+  // [x, y, w, h, etiket]
+  [ 60,  70, 210, 120, 'T SPAWN'],
+  [ 95, 200, 130, 190, 'OUTSIDE TUNNELS'],
+  [ 90, 400, 175, 130, 'UPPER TUNNELS'],
+  [140, 535, 120, 150, 'B TUNNELS'],
+  [ 95, 690, 230, 170, 'B SITE'],
+  [340, 610, 130, 140, 'MID DOORS'],
+  [370, 300, 120, 330, 'MID'],
+  [345, 120, 165, 175, 'CT MID'],
+  [560,  60, 240, 150, 'CT SPAWN'],
+  [640, 215, 150, 200, 'LONG A'],
+  [590, 425, 230, 175, 'A SITE'],
+  [700, 610, 130, 230, 'PIT / LONG'],
+  [500, 760, 210, 110, 'LONG DOORS'],
+  [270, 250, 90,  90,  'CATWALK'],
+];
+
+const LINKS = [
+  [165,190, 160,400], [160,530, 200,690], [200,690, 430,760],
+  [430,760, 430,610], [430,610, 430,300], [430,300, 427,295],
+  [427,295, 315,295], [315,295, 260,250], [260,250, 300,150],
+  [430,180, 560,135], [680,210, 715,425], [715,425, 705,610],
+  [705,610, 605,815], [605,815, 325,815], [430,610, 500,815],
+];
+
+const NAMES_CT = ['ressebot', 'Unforgiven', 'miguel', 'harvey', 'conleth'];
+const NAMES_T  = ['pavlov', 'Yanni', 'Larry', 'Dayo', 'Rivers'];
+
+// Devriye rotalari. Her oyuncu kendi rotasinda ilerliyor, ucuna varinca geri
+// donuyor -- rastgele zipzip yerine tanidik bir hareket cikiyor.
+const ROUTES_CT = [
+  [[660,130],[700,300],[690,470],[640,520]],
+  [[720,120],[760,260],[740,430],[700,560]],
+  [[600,110],[470,180],[400,260],[420,380]],
+  [[580,140],[450,220],[380,420],[400,590]],
+  [[640,160],[560,300],[520,470],[620,500]],
+];
+const ROUTES_T = [
+  [[150,120],[160,300],[150,470],[180,610]],
+  [[190,140],[175,330],[190,520],[220,720]],
+  [[220,110],[300,230],[380,340],[420,520]],
+  [[120,160],[140,380],[160,560],[200,760]],
+  [[240,130],[330,270],[420,430],[450,650]],
+];
+
+function makeTeam(names, routes, team) {
+  return names.map((n, i) => ({
+    name: n, team, hp: 100, alive: true,
+    route: routes[i], leg: 0, t: Math.random() * 0.6, dir: 1,
+    speed: 0.0016 + Math.random() * 0.0012,
+    x: routes[i][0][0], y: routes[i][0][1], yaw: 0,
+  }));
+}
+
+let players = [...makeTeam(NAMES_CT, ROUTES_CT, 3), ...makeTeam(NAMES_T, ROUTES_T, 2)];
+let bomb = null;
+let elapsed = 0;
+
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+
+function fit() {
+  const r = c.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  c.width = r.width * dpr;
+  c.height = r.height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', fit);
+
+// Harita 0..1000 ciziliyor, ekrana oranini bozmadan sigdiriliyor.
+function view() {
+  const w = c.clientWidth, h = c.clientHeight;
+  const k = Math.min(w, h) / 1000 * 0.94;
+  return { k, ox: (w - 1000 * k) / 2, oy: (h - 1000 * k) / 2 };
+}
+
+function drawMap(v) {
+  ctx.lineCap = 'round';
+
+  ctx.strokeStyle = '#2b2540';
+  ctx.lineWidth = 13 * v.k;
+  for (const [x1, y1, x2, y2] of LINKS) {
+    ctx.beginPath();
+    ctx.moveTo(v.ox + x1 * v.k, v.oy + y1 * v.k);
+    ctx.lineTo(v.ox + x2 * v.k, v.oy + y2 * v.k);
+    ctx.stroke();
+  }
+
+  for (const [x, y, w, h, label] of AREAS) {
+    const X = v.ox + x * v.k, Y = v.oy + y * v.k;
+    const W = w * v.k, H = h * v.k;
+
+    ctx.fillStyle = '#1b1729';
+    ctx.strokeStyle = '#332c4a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(X, Y, W, H, 5 * v.k);
+    ctx.fill();
+    ctx.stroke();
+
+    if (W > 70) {
+      ctx.fillStyle = '#5f5878';
+      ctx.font = `${Math.max(8, 9.5 * v.k)}px system-ui`;
+      ctx.textAlign = 'center';
+      ctx.fillText(label, X + W / 2, Y + H / 2 + 3);
+    }
+  }
+
+  // Bomba alani rozetleri
+  for (const [x, y, t] of [[210, 775, 'B'], [705, 512, 'A']]) {
+    const X = v.ox + x * v.k, Y = v.oy + y * v.k;
+    ctx.fillStyle = 'rgba(232,90,90,.18)';
+    ctx.strokeStyle = 'rgba(232,90,90,.55)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(X, Y, 17 * v.k, 0, 6.2832);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e8756f';
+    ctx.font = `bold ${Math.max(11, 15 * v.k)}px system-ui`;
+    ctx.textAlign = 'center';
+    ctx.fillText(t, X, Y + 5 * v.k);
+  }
+}
+
+function drawPlayers(v) {
+  for (const p of players) {
+    const X = v.ox + p.x * v.k, Y = v.oy + p.y * v.k;
+    const col = p.team === 3 ? '#6fa8e8' : '#e8b25f';
+
+    if (!p.alive) {
+      ctx.strokeStyle = 'rgba(150,145,170,.45)';
+      ctx.lineWidth = 1.6;
+      const s = 4.5 * v.k;
+      ctx.beginPath();
+      ctx.moveTo(X - s, Y - s); ctx.lineTo(X + s, Y + s);
+      ctx.moveTo(X + s, Y - s); ctx.lineTo(X - s, Y + s);
+      ctx.stroke();
+      continue;
+    }
+
+    // Bakis yonu: bir nokta kimin nereye baktigini soyleyemez, radarin
+    // okunma sebebinin yarisi bu.
+    const a = p.yaw;
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.32;
+    ctx.beginPath();
+    ctx.moveTo(X, Y);
+    ctx.arc(X, Y, 26 * v.k, a - 0.45, a + 0.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.beginPath();
+    ctx.arc(X, Y, 5.5 * v.k, 0, 6.2832);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.55)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(230,228,240,.92)';
+    ctx.font = `${Math.max(9, 10.5 * v.k)}px system-ui`;
+    ctx.textAlign = 'center';
+    ctx.fillText(p.name, X, Y - 11 * v.k);
+  }
+
+  if (bomb) {
+    const X = v.ox + bomb.x * v.k, Y = v.oy + bomb.y * v.k;
+    const beat = 0.55 + 0.45 * Math.sin(elapsed * 6);
+    ctx.fillStyle = `rgba(232,80,80,${beat})`;
+    ctx.beginPath();
+    ctx.arc(X, Y, 7 * v.k, 0, 6.2832);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(232,80,80,${beat * 0.6})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(X, Y, (12 + beat * 7) * v.k, 0, 6.2832);
+    ctx.stroke();
+  }
+}
+
+function draw() {
+  const v = view();
+  ctx.clearRect(0, 0, c.clientWidth, c.clientHeight);
+  drawMap(v);
+  drawPlayers(v);
+}
+
+function tick(dt) {
+  elapsed += dt;
+
+  for (const p of players) {
+    if (!p.alive) continue;
+
+    const from = p.route[p.leg];
+    const to = p.route[p.leg + p.dir] || from;
+
+    p.t += p.speed * dt * 60;
+    if (p.t >= 1) {
+      p.t = 0;
+      p.leg += p.dir;
+      if (p.leg <= 0 || p.leg >= p.route.length - 1) p.dir *= -1;
+    }
+
+    const nx = from[0] + (to[0] - from[0]) * p.t;
+    const ny = from[1] + (to[1] - from[1]) * p.t;
+
+    // Yaw hareket yonunden turetiliyor, ayri bir deger tutmaya gerek yok.
+    if (nx !== p.x || ny !== p.y) p.yaw = Math.atan2(ny - p.y, nx - p.x);
+    p.x = nx; p.y = ny;
+  }
+
+  // Seyrek olaylar: bir olum, ara sira bir dirilme, bomba ekimi.
+  if (Math.random() < 0.004) {
+    const alive = players.filter(p => p.alive);
+    if (alive.length > 4) {
+      const v = alive[Math.floor(Math.random() * alive.length)];
+      v.alive = false; v.hp = 0;
+    }
+  }
+  if (Math.random() < 0.0015) {
+    const dead = players.filter(p => !p.alive);
+    if (dead.length) {
+      const r = dead[Math.floor(Math.random() * dead.length)];
+      r.alive = true; r.hp = 100;
+      r.leg = 0; r.t = 0; r.dir = 1;
+      r.x = r.route[0][0]; r.y = r.route[0][1];
+    }
+  }
+  if (!bomb && Math.random() < 0.001) {
+    bomb = { x: 705, y: 512, timer: 40 };
+  }
+  if (bomb) {
+    bomb.timer -= dt;
+    if (bomb.timer <= 0) bomb = null;
+  }
+
+  for (const p of players) {
+    if (p.alive && p.hp < 100 && Math.random() < 0.02) p.hp = Math.min(100, p.hp + 1);
+    if (p.alive && Math.random() < 0.006) p.hp = Math.max(12, p.hp - (5 + Math.random() * 25) | 0);
+  }
+}
+
+function renderSide() {
+  const row = p =>
+    `<div class="row ${p.team === 3 ? 'ct' : 't'}${p.alive ? '' : ' dead'}">
+       <span class="nm">${p.name}</span>
+       <span class="bar"><i style="width:${p.alive ? p.hp : 0}%"></i></span>
+       <span class="hp">${p.alive ? p.hp : '—'}</span>
+     </div>`;
+
+  document.getElementById('listCT').innerHTML =
+    players.filter(p => p.team === 3).map(row).join('');
+  document.getElementById('listT').innerHTML =
+    players.filter(p => p.team === 2).map(row).join('');
+
+  const ct = players.filter(p => p.team === 3 && p.alive).length;
+  const t = players.filter(p => p.team === 2 && p.alive).length;
+  document.getElementById('alive').textContent = `${ct}v${t}`;
+
+  const s = Math.floor(elapsed);
+  document.getElementById('tick').textContent =
+    `${String((s / 60) | 0).padStart(2, '0')}:${String(s % 60).padStart(2, '0')} · 10 Hz`;
+  document.getElementById('bomb').textContent =
+    bomb ? `bomba ekildi · ${bomb.timer.toFixed(1)}s` : '';
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  tick(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+fit();
+renderSide();
+setInterval(renderSide, 400);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

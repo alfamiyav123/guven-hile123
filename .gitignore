@@ -1,0 +1,20 @@
+# Derleme çıktıları
+bin/
+*.dll
+*.exe
+*.pdb
+*.lib
+*.exp
+*.ilk
+*.log
+
+# Visual Studio
+.vs/
+*.user
+*.aps
+
+# vcpkg (yeniden indirilebilir, ~yüzlerce MB)
+ytpavlov/vcpkg_installed/
+
+# Yedek zip'leri — git zaten geçmişi tutuyor
+recovery/*.zip
